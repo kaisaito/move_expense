@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>出社日カウンター — Move Day Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --ink: #0d0d0d;
+    --paper: #f5f2eb;
+    --accent: #c8401a;
+    --accent2: #1a4fc8;
+    --muted: #8a8478;
+    --border: #d8d4cc;
+    --card: #ffffff;
+    --success: #1a7a4a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Noto Sans JP', sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 27px, rgba(0,0,0,0.04) 28px);
+  }
+
+  /* HEADER */
+  .header {
+    padding: 40px 48px 32px;
+    border-bottom: 3px solid var(--ink);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    background: var(--paper);
+    position: relative;
+    overflow: hidden;
+  }
+  .header::before {
+    content: 'MOVE';
+    position: absolute;
+    right: -20px;
+    top: -10px;
+    font-family: 'Syne', sans-serif;
+    font-size: 120px;
+    font-weight: 800;
+    color: rgba(0,0,0,0.04);
+    letter-spacing: -6px;
+    user-select: none;
+  }
+  .header-left h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    line-height: 1;
+  }
+  .header-left h1 span { color: var(--accent); }
+  .header-left p {
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 300;
+    letter-spacing: 0.5px;
+  }
+  .tag {
+    display: inline-block;
+    background: var(--ink);
+    color: var(--paper);
+    font-family: 'Syne', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    padding: 4px 10px;
+    border-radius: 2px;
+    text-transform: uppercase;
+  }
+
+  /* MAIN LAYOUT */
+  .main { display: grid; grid-template-columns: 1fr 340px; gap: 0; min-height: calc(100vh - 120px); }
+  .left-panel { padding: 40px 48px; border-right: 2px solid var(--border); }
+  .right-panel { padding: 32px 28px; background: var(--ink); color: var(--paper); }
+
+  /* UPLOAD ZONE */
+  .upload-zone {
+    border: 2.5px dashed var(--border);
+    border-radius: 4px;
+    padding: 48px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: rgba(255,255,255,0.6);
+    position: relative;
+  }
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(200,64,26,0.04);
+  }
+  .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .upload-icon {
+    font-size: 40px;
+    margin-bottom: 12px;
+    display: block;
+  }
+  .upload-zone h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .upload-zone p { font-size: 13px; color: var(--muted); }
+
+  /* SETTINGS */
+  .settings-row {
+    display: flex;
+    gap: 16px;
+    margin-top: 24px;
+    flex-wrap: wrap;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex: 1;
+    min-width: 140px;
+  }
+  .field label {
+    font-family: 'Syne', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .field input {
+    border: 2px solid var(--border);
+    background: white;
+    padding: 9px 12px;
+    font-size: 14px;
+    font-family: 'Noto Sans JP', sans-serif;
+    border-radius: 3px;
+    color: var(--ink);
+    transition: border-color 0.15s;
+  }
+  .field input:focus { outline: none; border-color: var(--accent2); }
+
+  /* ANALYZE BUTTON */
+  .analyze-btn {
+    margin-top: 28px;
+    width: 100%;
+    padding: 15px;
+    background: var(--ink);
+    color: var(--paper);
+    border: none;
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .analyze-btn::after {
+    content: '';
+    position: absolute;
+    left: -100%;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--accent);
+    transition: left 0.3s ease;
+    z-index: 0;
+  }
+  .analyze-btn:hover::after { left: 0; }
+  .analyze-btn span { position: relative; z-index: 1; }
+  .analyze-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .analyze-btn:disabled::after { display: none; }
+
+  /* STATUS */
+  .status {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-radius: 3px;
+    font-size: 13px;
+    display: none;
+    align-items: center;
+    gap: 10px;
+  }
+  .status.thinking { background: #fff8e6; border-left: 3px solid #f59e0b; color: #92400e; display: flex; }
+  .status.success { background: #ecfdf5; border-left: 3px solid var(--success); color: var(--success); display: flex; }
+  .status.error { background: #fef2f2; border-left: 3px solid var(--accent); color: #991b1b; display: flex; }
+  .spinner { width: 14px; height: 14px; border: 2px solid #f59e0b; border-top-color: #92400e; border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* RESULT TABLE */
+  .result-section { margin-top: 36px; display: none; }
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th {
+    font-family: 'Syne', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 8px 12px;
+    text-align: left;
+    border-bottom: 2px solid var(--ink);
+  }
+  tbody tr { border-bottom: 1px solid var(--border); transition: background 0.1s; }
+  tbody tr:hover { background: rgba(26,79,200,0.04); }
+  tbody td { padding: 10px 12px; }
+  .day-num { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 15px; }
+  .day-label {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 2px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .day-sat { color: var(--accent2); background: rgba(26,79,200,0.1); }
+  .day-sun { color: var(--accent); background: rgba(200,64,26,0.1); }
+  .day-wday { color: var(--ink); background: rgba(0,0,0,0.07); }
+  .move-tag {
+    background: var(--ink);
+    color: var(--paper);
+    padding: 2px 9px;
+    border-radius: 2px;
+    font-family: 'Syne', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+
+  /* RIGHT PANEL — STATS */
+  .right-panel h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.4);
+    margin-bottom: 32px;
+  }
+  .stat-block { margin-bottom: 32px; }
+  .stat-block .num {
+    font-family: 'Syne', sans-serif;
+    font-size: 56px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -3px;
+  }
+  .stat-block .num.accent { color: var(--accent); }
+  .stat-block .num.accent2 { color: #6ea0f0; }
+  .stat-block .num.success { color: #4ade80; }
+  .stat-block .label {
+    font-size: 11px;
+    color: rgba(255,255,255,0.5);
+    margin-top: 4px;
+    letter-spacing: 0.5px;
+  }
+  .divider { height: 1px; background: rgba(255,255,255,0.1); margin: 24px 0; }
+
+  .dl-btn {
+    width: 100%;
+    padding: 13px;
+    background: transparent;
+    border: 2px solid rgba(255,255,255,0.3);
+    color: white;
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.2s;
+    margin-top: 8px;
+  }
+  .dl-btn:hover { background: white; color: var(--ink); border-color: white; }
+  .dl-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* Calendar mini */
+  .mini-cal {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+  .mini-cal .cal-header {
+    font-family: 'Syne', sans-serif;
+    font-size: 9px;
+    color: rgba(255,255,255,0.3);
+    text-align: center;
+    padding: 2px 0;
+    letter-spacing: 1px;
+  }
+  .mini-cal .cal-day {
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255,255,255,0.25);
+    border-radius: 2px;
+    cursor: default;
+  }
+  .mini-cal .cal-day.move-day {
+    background: var(--accent);
+    color: white;
+  }
+  .mini-cal .cal-day.empty { visibility: hidden; }
+
+  .file-name {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--accent2);
+    font-weight: 500;
+    text-align: center;
+  }
+
+  @media (max-width: 768px) {
+    .main { grid-template-columns: 1fr; }
+    .right-panel { border-top: 3px solid var(--accent); }
+    .header { padding: 24px; }
+    .left-panel { padding: 24px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <h1>MOVE DAY <span>TRACKER</span></h1>
+    <p>Outlookカレンダー PDF → 出社日自動抽出 → 経費精算Excel</p>
+  </div>
+  <span class="tag">AI Powered</span>
+</div>
+
+<div class="main">
+  <!-- LEFT: UPLOAD & CONTROLS -->
+  <div class="left-panel">
+
+    <div class="upload-zone" id="dropZone">
+      <input type="file" id="pdfInput" accept=".pdf" onchange="handleFile(this.files[0])">
+      <span class="upload-icon">📄</span>
+      <h3>OutlookカレンダーPDFをドロップ</h3>
+      <p>または クリックしてファイルを選択<br><small>「move」イベントを自動検出して出社日を集計します</small></p>
+    </div>
+    <div class="file-name" id="fileName"></div>
+
+    <div class="settings-row">
+      <div class="field">
+        <label>氏名</label>
+        <input type="text" id="staffName" placeholder="Kai Saito" value="Kai Saito">
+      </div>
+      <div class="field">
+        <label>交通費 / 往復（円）</label>
+        <input type="number" id="fareAmount" placeholder="540" value="">
+      </div>
+      <div class="field">
+        <label>対象年月</label>
+        <input type="month" id="targetMonth" value="2026-03">
+      </div>
+    </div>
+
+    <button class="analyze-btn" id="analyzeBtn" onclick="analyze()" disabled>
+      <span>🤖 &nbsp; AIで解析 → 出社日を抽出</span>
+    </button>
+
+    <div class="status" id="statusBar"></div>
+
+    <!-- RESULTS TABLE -->
+    <div class="result-section" id="resultSection">
+      <div class="section-title">抽出された出社日</div>
+      <table>
+        <thead>
+          <tr>
+            <th>No.</th>
+            <th>日付</th>
+            <th>曜日</th>
+            <th>区分</th>
+            <th>イベント詳細</th>
+            <th>交通費</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+
+  </div>
+
+  <!-- RIGHT: STATS PANEL -->
+  <div class="right-panel">
+    <h2>Summary</h2>
+
+    <div class="stat-block">
+      <div class="num accent" id="statCount">—</div>
+      <div class="label">出社日数（MOVE DAYS）</div>
+    </div>
+    <div class="stat-block">
+      <div class="num accent2" id="statFare">—</div>
+      <div class="label">交通費合計</div>
+    </div>
+    <div class="stat-block">
+      <div class="num success" id="statMonth">2026/03</div>
+      <div class="label">対象月</div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Mini calendar -->
+    <div class="section-title" style="color:rgba(255,255,255,0.3); font-size:9px; letter-spacing:2px; text-transform:uppercase; margin-bottom:10px;">Calendar View</div>
+    <div class="mini-cal" id="miniCal"></div>
+
+    <div class="divider"></div>
+
+    <button class="dl-btn" id="dlBtn" onclick="downloadExcel()" disabled>
+      ↓ &nbsp; Excel ダウンロード
+    </button>
+  </div>
+</div>
+
+<script>
+const DAYS_JP = ['日','月','火','水','木','金','土'];
+const DAYS_EN = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+let pdfBase64 = null;
+let moveDays = [];
+
+// Drag & drop
+const dropZone = document.getElementById('dropZone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+
+function handleFile(file) {
+  if (!file) return;
+  document.getElementById('fileName').textContent = `📎 ${file.name}`;
+  const reader = new FileReader();
+  reader.onload = e => {
+    pdfBase64 = e.target.result.split(',')[1];
+    document.getElementById('analyzeBtn').disabled = false;
+    showStatus(`「${file.name}」を読み込みました。AIで解析してください。`, 'success');
+  };
+  reader.readAsDataURL(file);
+}
+
+async function analyze() {
+  if (!pdfBase64) return;
+  const month = document.getElementById('targetMonth').value;
+  const fare = parseInt(document.getElementById('fareAmount').value) || 0;
+  document.getElementById('statMonth').textContent = month.replace('-', '/');
+
+  showStatus('AIがPDFを解析中... 「move」イベントを検出しています', 'thinking');
+  document.getElementById('analyzeBtn').disabled = true;
+
+  try {
+    const prompt = `このOutlookカレンダーPDF（${month.replace('-','年').replace(/(\d+)$/,'$1月')}）を解析してください。
+
+タスク：
+1. カレンダー内の「move」または「Move」というキーワードを含むイベントがある日付を全て抽出
+2. 各日付について、イベントのタイトルや時刻情報も含めて報告
+
+以下のJSONのみで返答してください（説明文・コードブロック不要）：
+{
+  "move_days": [
+    {
+      "date": "YYYY/MM/DD",
+      "event_detail": "イベントの詳細（例: 7:30 move）",
+      "confidence": "high|medium"
+    }
+  ],
+  "total_count": 数値,
+  "notes": "補足があれば"
+}`;
+
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdfBase64 } },
+            { type: 'text', text: prompt }
+          ]
+        }]
+      })
+    });
+
+    const data = await res.json();
+    const text = data.content.map(c => c.text || '').join('');
+    const clean = text.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(clean);
+
+    moveDays = parsed.move_days || [];
+    renderResults(fare);
+    renderMiniCal(month, moveDays);
+
+    const totalFare = fare * moveDays.length;
+    document.getElementById('statCount').textContent = moveDays.length;
+    document.getElementById('statFare').textContent = fare ? `¥${totalFare.toLocaleString()}` : '—';
+    document.getElementById('dlBtn').disabled = false;
+    document.getElementById('resultSection').style.display = 'block';
+
+    showStatus(`✅ ${moveDays.length}件の出社日（move）を検出しました`, 'success');
+
+  } catch(e) {
+    showStatus('エラー: ' + e.message, 'error');
+  } finally {
+    document.getElementById('analyzeBtn').disabled = false;
+  }
+}
+
+function renderResults(fare) {
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = '';
+  moveDays.forEach((d, i) => {
+    const dt = new Date(d.date);
+    const dow = dt.getDay();
+    const dayLabel = DAYS_JP[dow];
+    const cls = dow === 0 ? 'day-sun' : dow === 6 ? 'day-sat' : 'day-wday';
+    tbody.innerHTML += `
+      <tr>
+        <td style="color:var(--muted);font-size:12px">${i+1}</td>
+        <td><span class="day-num">${dt.getMonth()+1}/${dt.getDate()}</span></td>
+        <td><span class="day-label ${cls}">${dayLabel}</span></td>
+        <td><span class="move-tag">MOVE</span></td>
+        <td style="font-size:12px;color:var(--muted)">${d.event_detail || ''}</td>
+        <td style="font-family:'Syne',sans-serif;font-weight:600">${fare ? '¥'+fare.toLocaleString() : '—'}</td>
+      </tr>`;
+  });
+}
+
+function renderMiniCal(monthStr, days) {
+  const [y, m] = monthStr.split('-').map(Number);
+  const first = new Date(y, m-1, 1);
+  const last = new Date(y, m, 0);
+  const moveDates = new Set(days.map(d => {
+    const dt = new Date(d.date);
+    return dt.getDate();
+  }));
+
+  const cal = document.getElementById('miniCal');
+  cal.innerHTML = '';
+
+  ['S','M','T','W','T','F','S'].forEach(h => {
+    cal.innerHTML += `<div class="cal-header">${h}</div>`;
+  });
+
+  for (let i = 0; i < first.getDay(); i++) {
+    cal.innerHTML += `<div class="cal-day empty"></div>`;
+  }
+  for (let d = 1; d <= last.getDate(); d++) {
+    const isMove = moveDates.has(d);
+    cal.innerHTML += `<div class="cal-day ${isMove ? 'move-day' : ''}" title="${isMove ? 'MOVE DAY' : ''}">${d}</div>`;
+  }
+}
+
+function downloadExcel() {
+  const month = document.getElementById('targetMonth').value;
+  const fare = parseInt(document.getElementById('fareAmount').value) || 0;
+  const staffName = document.getElementById('staffName').value || '';
+  const [y, m] = month.split('-').map(Number);
+
+  const rows = [
+    ['経費精算書（出社日集計）'],
+    [`${y}年${m}月分`, '', '', `氏名: ${staffName}`],
+    [],
+    ['No.', '日付', '曜日', '区分', 'イベント詳細', '交通費（円）']
+  ];
+
+  moveDays.forEach((d, i) => {
+    const dt = new Date(d.date);
+    rows.push([
+      i + 1,
+      `${dt.getMonth()+1}/${dt.getDate()}`,
+      DAYS_JP[dt.getDay()],
+      '出社（MOVE）',
+      d.event_detail || '',
+      fare || ''
+    ]);
+  });
+
+  rows.push([]);
+  rows.push(['', '', '', '', '出社日数', moveDays.length + '日']);
+  if (fare) rows.push(['', '', '', '', '交通費合計', `¥${(fare * moveDays.length).toLocaleString()}`]);
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{wch:6},{wch:10},{wch:6},{wch:14},{wch:24},{wch:14}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, `${y}年${m}月`);
+  XLSX.writeFile(wb, `出社日集計_${y}${String(m).padStart(2,'0')}_${staffName||'未設定'}.xlsx`);
+}
+
+function showStatus(msg, type) {
+  const bar = document.getElementById('statusBar');
+  bar.className = 'status ' + type;
+  if (type === 'thinking') {
+    bar.innerHTML = `<div class="spinner"></div><span>${msg}</span>`;
+  } else {
+    bar.textContent = msg;
+  }
+}
+
+// init mini cal
+renderMiniCal('2026-03', []);
+</script>
+</body>
+</html>
