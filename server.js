@@ -1,30 +1,27 @@
 require('dotenv').config();
-const express = require('express');
-const multer  = require('multer');
+const express  = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
 const path = require('path');
 
 const app    = express();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-app.use(express.json());
+// JSON bodyのサイズ上限を20MBに（base64 PDF対応）
+app.use(express.json({ limit: '20mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// POST /api/analyze — PDFを受け取り、Claudeで解析して出社日を返す
-app.post('/api/analyze', upload.single('pdf'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'PDFファイルが必要です' });
+// POST /api/analyze — base64 PDFを受け取り、Claudeで解析して出社日を返す
+app.post('/api/analyze', async (req, res) => {
+  const { pdfBase64, month, keyword } = req.body;
+  if (!pdfBase64) return res.status(400).json({ error: 'PDFデータが必要です' });
 
-  const month   = req.body.month   || '';
-  const keyword = req.body.keyword || 'move';
-
-  const pdfBase64 = req.file.buffer.toString('base64');
-  const monthLabel = month.replace('-', '年').replace(/(\d+)$/, '$1月');
+  const kw = keyword || 'move';
+  const monthLabel = (month || '').replace('-', '年').replace(/(\d+)$/, '$1月');
 
   const prompt = `このOutlookカレンダーPDF（${monthLabel}）を解析してください。
 
 タスク：
-1. カレンダー内の「${keyword}」（大文字小文字を問わず）を含むイベントがある日付を全て抽出してください
+1. カレンダー内の「${kw}」（大文字小文字を問わず）を含むイベントがある日付を全て抽出してください
 2. 各日付のイベントタイトルや時刻情報も含めて報告してください
 3. 同じ日に複数の該当イベントがある場合は1日としてカウントしてください
 
@@ -54,8 +51,8 @@ app.post('/api/analyze', upload.single('pdf'), async (req, res) => {
       }]
     });
 
-    const text  = message.content.map(c => c.text || '').join('');
-    const clean = text.replace(/```json|```/g, '').trim();
+    const text   = message.content.map(c => c.text || '').join('');
+    const clean  = text.replace(/```json|```/g, '').trim();
     const parsed = JSON.parse(clean);
     res.json(parsed);
 
@@ -65,7 +62,7 @@ app.post('/api/analyze', upload.single('pdf'), async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 4567;
 app.listen(PORT, () => {
   console.log(`✅ Move Expense App: http://localhost:${PORT}`);
 });

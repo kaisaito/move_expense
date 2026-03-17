@@ -332,7 +332,7 @@
 
 <script>
 const DAYS_JP = ['日','月','火','水','木','金','土'];
-let selectedFile = null;
+let pdfBase64 = null;
 let moveDays = [];
 
 (function() {
@@ -359,14 +359,18 @@ dropZone.addEventListener('drop', e => {
 
 function handleFile(file) {
   if (!file) return;
-  selectedFile = file;
   document.getElementById('fileName').textContent = `📎 ${file.name}`;
-  document.getElementById('analyzeBtn').disabled = false;
-  showStatus(`「${file.name}」を読み込みました。AIで解析してください。`, 'success');
+  const reader = new FileReader();
+  reader.onload = e => {
+    pdfBase64 = e.target.result.split(',')[1];
+    document.getElementById('analyzeBtn').disabled = false;
+    showStatus(`「${file.name}」を読み込みました。AIで解析してください。`, 'success');
+  };
+  reader.readAsDataURL(file);
 }
 
 async function analyze() {
-  if (!selectedFile) return;
+  if (!pdfBase64) return;
 
   const month   = document.getElementById('targetMonth').value;
   const keyword = document.getElementById('keyword').value.trim() || 'move';
@@ -378,12 +382,11 @@ async function analyze() {
   document.getElementById('analyzeBtn').disabled = true;
 
   try {
-    const formData = new FormData();
-    formData.append('pdf', selectedFile);
-    formData.append('month', month);
-    formData.append('keyword', keyword);
-
-    const res = await fetch('/api/analyze', { method: 'POST', body: formData });
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pdfBase64, month, keyword })
+    });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || '解析に失敗しました');
 
