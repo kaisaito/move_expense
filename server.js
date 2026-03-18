@@ -1,16 +1,18 @@
-require('dotenv').config();
-const express  = require('express');
-const Anthropic = require('@anthropic-ai/sdk');
-const path = require('path');
+import 'dotenv/config';
+import express from 'express';
+import Anthropic from '@anthropic-ai/sdk';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
 
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 const app    = express();
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-// JSON bodyのサイズ上限を20MBに（base64 PDF対応）
 app.use(express.json({ limit: '20mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(join(__dirname, 'public')));
 
-// POST /api/analyze — base64 PDFを受け取り、Claudeで解析して出社日を返す
 app.post('/api/analyze', async (req, res) => {
   const { pdfBase64, month, keyword } = req.body;
   if (!pdfBase64) return res.status(400).json({ error: 'PDFデータが必要です' });

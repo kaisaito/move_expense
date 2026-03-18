@@ -2,6 +2,7 @@
   "name": "move-expense",
   "version": "1.0.0",
   "description": "出社日カウンター & 交通費精算アプリ",
+  "type": "module",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
